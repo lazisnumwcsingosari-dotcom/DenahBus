@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manajemen Rombongan Bus (50 & 35 Kursi)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Gaya khusus untuk tampilan cetak (Print Manifest) */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast / Notification Container (Menggantikan alert()) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header & Navigasi Utama -->
+  <header class="bg-emerald-800 text-white shadow-md sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="bg-emerald-600 p-2 rounded-xl shadow-inner">
+            <!-- Icon Bus SVG -->
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7 text-amber-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h8m-8 4h8m-6 4h4M5 19h14a2 2 0 002-2V7a4 4 0 00-4-4H7a4 4 0 00-4 4v10a2 2 0 002 2zm1 0v2m12-2v2" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">Sistem Manajemen Rombongan Bus</h1>
+            <p class="text-xs text-emerald-200">Konfigurasi 50 Kursi (2-2+5) &amp; 35 Kursi (2-2+3)</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Global Search & Backup Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative flex-grow sm:flex-grow-0 sm:w-64">
+          <input type="text" id="global-search" placeholder="Cari nama / ranting di semua bus..."
+            class="w-full pl-9 pr-3 py-1.5 text-sm bg-emerald-900/70 border border-emerald-600 rounded-lg text-white placeholder-emerald-300 focus:outline-none focus:ring-2 focus:ring-amber-400" />
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-emerald-300 absolute left-3 top-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+        </div>
+
+        <button onclick="exportBackupJSON()" title="Unduh Cadangan Data JSON"
+          class="px-3 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 rounded-lg transition flex items-center gap-1.5">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          Backup JSON
+        </button>
+
+        <label title="Pulihkan Data dari File JSON"
+          class="px-3 py-1.5 text-xs font-medium bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 rounded-lg transition flex items-center gap-1.5 cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+          Restore JSON
+          <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hasil Pencarian Lintas Armada (Muncul saat user mengetik di kotak pencarian) -->
+  <div id="search-results-panel" class="hidden max-w-7xl w-full mx-auto px-4 pt-4 no-print">
+    <div class="bg-white border border-amber-300 rounded-xl shadow-sm p-4">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          Hasil Pencarian Peserta (<span id="search-count">0</span> ditemukan)
+        </h3>
+        <button onclick="clearSearch()" class="text-xs text-slate-500 hover:text-slate-800 underline">Tutup Pencarian</button>
+      </div>
+      <div id="search-results-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Statistik Ringkasan Real-time -->
+  <section class="max-w-7xl w-full mx-auto px-4 pt-4 no-print">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Total Armada Bus</p>
+        <p class="text-2xl font-bold text-slate-800 mt-0.5"><span id="stat-total-buses">0</span> <span class="text-xs font-normal text-slate-400">Unit</span></p>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Total Kapasitas Kursi</p>
+        <p class="text-2xl font-bold text-blue-600 mt-0.5"><span id="stat-total-capacity">0</span> <span class="text-xs font-normal text-slate-400">Kursi</span></p>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Total Kursi Terisi</p>
+        <p class="text-2xl font-bold text-emerald-600 mt-0.5"><span id="stat-total-occupied">0</span> <span class="text-xs font-normal text-slate-400">Peserta</span></p>
+      </div>
+      <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs font-medium text-slate-500">Sisa Kursi Kosong</p>
+        <p class="text-2xl font-bold text-amber-600 mt-0.5"><span id="stat-total-empty">0</span> <span class="text-xs font-normal text-slate-400">Kursi</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Konten Utama (3 Kolom Responsif: Armada Bus | Denah Kursi | Waiting List) -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-4 flex-grow grid grid-cols-1 lg:grid-cols-12 gap-5 no-print">
+
+    <!-- KOLOM KIRI (3 Col): Daftar Armada Bus -->
+    <div class="lg:col-span-3 flex flex-col gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Armada Bus</h2>
+          <button onclick="openBusModal()"
+            class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm transition flex items-center gap-1">
+            <span>+ Tambah Bus</span>
+          </button>
+        </div>
+
+        <div id="bus-list-container" class="flex flex-col gap-2.5 max-h-[520px] overflow-y-auto pr-1">
+          <!-- Daftar Bus Dirender Di Sini -->
+        </div>
+      </div>
+
+      <!-- Panduan Singkat Warna Kursi -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 text-xs">
+        <h3 class="font-bold text-slate-700 mb-2.5 uppercase tracking-wider">Keterangan Status Kursi</h3>
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded bg-slate-100 border-2 border-dashed border-slate-300 inline-block"></span>
+            <span class="text-slate-600">Kursi Kosong (Klik untuk isi)</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded bg-emerald-600 border border-emerald-700 inline-block"></span>
+            <span class="text-slate-600">Terisi — Lunas / Hadir</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded bg-amber-500 border border-amber-600 inline-block"></span>
+            <span class="text-slate-600">Terisi — DP / Belum Lunas</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded bg-blue-600 border border-blue-700 inline-block"></span>
+            <span class="text-slate-600">Panitia / Koordinator / VIP</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KOLOM TENGAH (6 Col): Denah Kursi Visual Interaktif -->
+    <div class="lg:col-span-6 flex flex-col gap-4">
+      <div id="active-bus-panel" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <!-- Header Bus Aktif & Tombol Aksi -->
+        <div id="bus-header-info" class="border-b border-slate-200 pb-4 mb-4">
+          <!-- Diisi via JS -->
+        </div>
+
+        <!-- Banner Mode Tukar / Pindah Kursi -->
+        <div id="swap-mode-banner" class="hidden mb-4 p-3 bg-indigo-50 border border-indigo-300 rounded-xl flex items-center justify-between gap-2">
+          <div class="text-xs text-indigo-900">
+            <span class="font-bold block">Mode Pindah / Tukar Kursi Aktif!</span>
+            Memindahkan <strong id="swap-source-name"></strong> (Kursi #<span id="swap-source-seat"></span>). Silakan klik kursi tujuan di denah ini.
+          </div>
+          <button onclick="cancelSwapMode()" class="px-2.5 py-1 bg-indigo-600 text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 shrink-0">
+            Batal
+          </button>
+        </div>
+
+        <!-- Banner Mode Penempatan dari Waiting List -->
+        <div id="assign-wl-banner" class="hidden mb-4 p-3 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-2">
+          <div class="text-xs text-amber-900">
+            <span class="font-bold block">Pilih Kursi untuk Peserta Waiting List:</span>
+            Klik salah satu kursi kosong untuk menempatkan <strong id="assign-wl-name"></strong>.
+          </div>
+          <button onclick="cancelAssignWaitingList()" class="px-2.5 py-1 bg-amber-600 text-white text-xs font-semibold rounded-lg hover:bg-amber-700 shrink-0">
+            Batal
+          </button>
+        </div>
+
+        <!-- Bodi Denah Bus Visual -->
+        <div class="max-w-md mx-auto bg-slate-50 border-2 border-slate-300 rounded-t-[2.5rem] rounded-b-2xl p-3 sm:p-4 shadow-inner">
+          <!-- Bagian Depan Bus (Supir & Pintu Depan) -->
+          <div class="flex items-center justify-between border-b-2 border-dashed border-slate-300 pb-3 mb-3 px-1">
+            <div class="flex items-center gap-1.5 bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold">
+              <span>🚪 Pintu Depan</span>
+            </div>
+            <div class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Depan Bus</div>
+            <div class="flex items-center gap-1.5 bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm">
+              <!-- Icon Setir -->
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="2" />
+                <path d="M12 3v7m0 4v7M3 12h7m4 0h7" />
+              </svg>
+              <span>Supir</span>
+            </div>
+          </div>
+
+          <!-- Grid Kursi Bus -->
+          <div id="seat-map-container" class="flex flex-col gap-2">
+            <!-- Baris kursi dirender via JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KOLOM KANAN (3 Col): Waiting List / Peserta Belum Dapat Kursi -->
+    <div class="lg:col-span-3 flex flex-col gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col h-full">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="font-bold text-slate-800 text-sm uppercase tracking-wider">Waiting List</h2>
+            <p class="text-[11px] text-slate-500">Peserta belum dapat kursi (<span id="wl-count" class="font-bold text-amber-600">0</span>)</p>
+          </div>
+          <button onclick="openWaitingListModal()"
+            class="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-lg shadow-sm transition">
+            + Tambah
+          </button>
+        </div>
+
+        <!-- Tombol Auto-Fill Kursi Kosong -->
+        <button onclick="autoAssignWaitingList()" id="btn-auto-assign"
+          class="w-full mb-3 py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition flex items-center justify-center gap-1.5 shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          Isi Kursi Kosong Otomatis
+        </button>
+
+        <!-- Daftar Waiting List -->
+        <div id="waiting-list-container" class="flex flex-col gap-2 max-h-[500px] overflow-y-auto pr-1 flex-grow">
+          <!-- Item waiting list dirender via JS -->
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: TAMBAH / EDIT ARMADA BUS                                     -->
+  <!-- ===================================================================== -->
+  <div id="modal-bus" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="bg-emerald-800 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 id="modal-bus-title" class="font-bold text-base">Tambah Armada Bus Baru</h3>
+        <button onclick="closeBusModal()" class="text-emerald-200 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="form-bus" onsubmit="saveBus(event)" class="p-5 space-y-3.5 text-sm">
+        <input type="hidden" id="bus-id" />
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nama / Nomor Bus *</label>
+          <input type="text" id="bus-name" required placeholder="Contoh: Bus 01 - Rombongan Utama"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Konfigurasi Kapasitas Kursi *</label>
+          <select id="bus-capacity" required
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+            <option value="50">50 Kursi — Big Bus (Layout 2-2 + 5 Kursi Belakang)</option>
+            <option value="35">35 Kursi — Medium Bus (Layout 2-2 + 3 Kursi Belakang)</option>
+          </select>
+          <p class="text-[11px] text-slate-500 mt-1">Catatan: Mengubah kapasitas pada bus yang sudah ada akan menyesuaikan jumlah kursi maksimal.</p>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nama Koordinator / Tour Leader</label>
+          <input type="text" id="bus-coordinator" placeholder="Contoh: Ust. Ahmad Fauzi (0812-xxxx-xxxx)"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nomor Plat Kendaraan / PO Bus</label>
+          <input type="text" id="bus-plate" placeholder="Contoh: N 7123 UA (PO Harapan Jaya)"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeBusModal()" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium">Batal</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-sm">Simpan Armada</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: ISI / EDIT DATA PESERTA DI KURSI                             -->
+  <!-- ===================================================================== -->
+  <div id="modal-seat" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
+      <div class="bg-slate-800 text-white px-5 py-3.5 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base">Kursi Nomor #<span id="modal-seat-number">1</span></h3>
+          <p id="modal-seat-bus-name" class="text-xs text-slate-300"></p>
+        </div>
+        <button onclick="closeSeatModal()" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <form id="form-seat" onsubmit="saveSeatPassenger(event)" class="p-5 space-y-3.5 text-sm">
+        <input type="hidden" id="seat-num-input" />
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap Peserta *</label>
+          <input type="text" id="pax-name" required placeholder="Masukkan nama peserta..."
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Asal / Ranting / Kelompok</label>
+            <input type="text" id="pax-group" placeholder="Contoh: Ranting Singosari"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nomor HP / WhatsApp</label>
+            <input type="text" id="pax-phone" placeholder="08xxxxxxxxxx"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Status Pembayaran / Kategori</label>
+          <select id="pax-status"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+            <option value="lunas">Lunas / Terkonfirmasi Hadir</option>
+            <option value="dp">DP / Belum Lunas</option>
+            <option value="panitia">Panitia / Koordinator / VIP</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Catatan Khusus</label>
+          <input type="text" id="pax-notes" placeholder="Contoh: Lansia, mabuk perjalanan, duduk dekat keluarga"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+
+        <!-- Opsi Aksi Tambahan jika Kursi Sudah Terisi -->
+        <div id="seat-existing-actions" class="hidden pt-2 border-t border-slate-200 flex flex-wrap gap-2">
+          <button type="button" onclick="startSwapFromModal()"
+            class="flex-1 py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1">
+            ⇄ Pindah / Tukar Kursi
+          </button>
+          <button type="button" onclick="moveSeatToWaitingList()"
+            class="flex-1 py-2 px-3 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg text-xs font-semibold transition">
+            ↓ Ke Waiting List
+          </button>
+          <button type="button" onclick="clearSeatPassenger()"
+            class="w-full py-1.5 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition">
+            Kosongkan &amp; Hapus Peserta dari Kursi
+          </button>
+        </div>
+
+        <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeSeatModal()" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium">Batal</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-sm">Simpan Data</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: TAMBAH PESERTA KE WAITING LIST (SATUAN / MASSAL)             -->
+  <!-- ===================================================================== -->
+  <div id="modal-waiting-list" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+      <div class="bg-amber-600 text-white px-5 py-3.5 flex items-center justify-between">
+        <h3 class="font-bold text-base">Tambah Peserta ke Waiting List</h3>
+        <button onclick="closeWaitingListModal()" class="text-amber-100 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <!-- Tab Mode Input -->
+      <div class="flex border-b border-slate-200 bg-slate-50 text-xs font-semibold">
+        <button type="button" id="tab-wl-single" onclick="switchWlTab('single')" class="flex-1 py-2.5 border-b-2 border-amber-600 text-amber-700 bg-white">
+          Input Satu Per Satu
+        </button>
+        <button type="button" id="tab-wl-bulk" onclick="switchWlTab('bulk')" class="flex-1 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700">
+          Input Massal (Banyak Nama)
+        </button>
+      </div>
+
+      <!-- Form Input Satuan -->
+      <form id="form-wl-single" onsubmit="saveSingleWaitingList(event)" class="p-5 space-y-3 text-sm">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap Peserta *</label>
+          <input type="text" id="wl-single-name" required placeholder="Nama peserta..."
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Asal / Ranting</label>
+            <input type="text" id="wl-single-group" placeholder="Contoh: Ranting Watugede"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">No. HP</label>
+            <input type="text" id="wl-single-phone" placeholder="08xxxxxxxxxx"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Status</label>
+            <select id="wl-single-status" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+              <option value="lunas">Lunas / Hadir</option>
+              <option value="dp">DP / Belum Lunas</option>
+              <option value="panitia">Panitia / VIP</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Catatan</label>
+            <input type="text" id="wl-single-notes" placeholder="Catatan opsional"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+        </div>
+        <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeWaitingListModal()" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium">Batal</button>
+          <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold">Tambahkan</button>
+        </div>
+      </form>
+
+      <!-- Form Input Massal -->
+      <form id="form-wl-bulk" onsubmit="saveBulkWaitingList(event)" class="hidden p-5 space-y-3 text-sm">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Daftar Nama Peserta (1 baris = 1 orang) *</label>
+          <textarea id="wl-bulk-text" rows="6" required
+            placeholder="Tempel daftar nama di sini. Bisa format nama saja atau dipisah koma:&#10;H. Abdul Ghofur, Ranting Singosari, 081331139091&#10;Elfina R., Ranting Pagentan&#10;Ahmad Zaini"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono text-xs"></textarea>
+          <p class="text-[11px] text-slate-500 mt-1">Format opsional per baris: <code>Nama, Asal/Ranting, No HP, Catatan</code></p>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Status Default untuk Daftar Ini</label>
+          <select id="wl-bulk-status" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="lunas">Lunas / Terkonfirmasi Hadir</option>
+            <option value="dp">DP / Belum Lunas</option>
+            <option value="panitia">Panitia / Koordinator</option>
+          </select>
+        </div>
+        <div class="pt-3 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeWaitingListModal()" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium">Batal</button>
+          <button type="submit" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold">Impor ke Waiting List</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: KONFIRMASI HAPUS BUS (Pengganti confirm())                    -->
+  <!-- ===================================================================== -->
+  <div id="modal-confirm-delete" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5">
+      <h3 class="font-bold text-slate-800 text-base mb-2">Hapus Armada Bus?</h3>
+      <p id="confirm-delete-text" class="text-xs text-slate-600 mb-4 leading-relaxed"></p>
+      <div class="flex flex-col gap-2">
+        <button onclick="executeDeleteBus(true)" class="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">
+          Pindahkan Penumpang ke Waiting List &amp; Hapus Bus
+        </button>
+        <button onclick="executeDeleteBus(false)" class="w-full py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg">
+          Hapus Bus Beserta Seluruh Datanya
+        </button>
+        <button onclick="closeConfirmDeleteModal()" class="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">
+          Batal
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- AREA CETAK MANIFEST PENUMPANG (Hanya terlihat saat Print / Cetak)     -->
+  <!-- ===================================================================== -->
+  <div id="print-area" class="hidden"></div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT LOGIC                                                      -->
+  <!-- ===================================================================== -->
+  <script>
+    const STORAGE_KEY = 'manajemen_rombongan_bus_v1';
+
+    // State Utama Aplikasi
+    let appState = {
+      buses: [],
+      activeBusId: null,
+      waitingList: []
+    };
+
+    // State Interaksi Sementara
+    let swapSource = null; // { busId, seatNum }
+    let assigningWlId = null; // id peserta di waiting list yang sedang dipilih kursinya
+    let busToDeleteId = null;
+
+    // Data Awal Contoh (Jika LocalStorage masih kosong)
+    function getInitialSeedData() {
+      const bus1Id = 'bus-' + Date.now();
+      const bus2Id = 'bus-' + (Date.now() + 1);
+      return {
+        buses: [
+          {
+            id: bus1Id,
+            name: 'Bus 01 - Rombongan Utama',
+            capacity: 50,
+            coordinator: 'H. Abdul Ghofur Romli (0813-3113-9091)',
+            plate: 'N 7101 UA (Big Bus SHD)',
+            seats: {
+              1: { name: 'H. Abdul Ghofur Romli', group: 'MWC Singosari', phone: '081331139091', status: 'panitia', notes: 'Ketua Rombongan' },
+              2: { name: 'Elfina R.', group: 'MWC Singosari', phone: '085877997341', status: 'panitia', notes: 'Bendahara / Administrasi' },
+              3: { name: 'KH. M. Sholeh', group: 'Ranting Pagentan', phone: '081234567801', status: 'lunas', notes: 'Penasihat' },
+              4: { name: 'Nyai Hj. Fatimah', group: 'Ranting Pagentan', phone: '081234567802', status: 'lunas', notes: 'Duduk bersama suami' },
+              5: { name: 'Ahmad Fauzi', group: 'Ranting Candirenggo', phone: '085611223344', status: 'dp', notes: 'Kurang Rp100.000' },
+              6: { name: 'Siti Aminah', group: 'Ranting Candirenggo', phone: '085611223345', status: 'lunas', notes: '' }
+            }
+          },
+          {
+            id: bus2Id,
+            name: 'Bus 02 - Rombongan Medium',
+            capacity: 35,
+            coordinator: 'Ust. Zainul Arifin (0821-4455-6677)',
+            plate: 'N 7235 UB (Medium Bus)',
+            seats: {
+              1: { name: 'Ust. Zainul Arifin', group: 'Ranting Watugede', phone: '082144556677', status: 'panitia', notes: 'Koordinator Bus 2' },
+              2: { name: 'M. Ridwan', group: 'Ranting Banjararum', phone: '081987654321', status: 'lunas', notes: '' }
+            }
+          }
+        ],
+        activeBusId: bus1Id,
+        waitingList: [
+          { id: 'wl-1', name: 'Budi Santoso', group: 'Ranting Tamanharjo', phone: '081233445566', status: 'lunas', notes: 'Minta kursi depan/tengah' },
+          { id: 'wl-2', name: 'Nurul Hidayah', group: 'Ranting Klampok', phone: '085788990011', status: 'dp', notes: '' },
+          { id: 'wl-3', name: 'Hasan Basri', group: 'Ranting Toyomarto', phone: '082233445566', status: 'lunas', notes: '' }
+        ]
+      };
+    }
+
+    // Muat Data dari LocalStorage
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.buses)) {
+            appState = parsed;
+            if (!appState.activeBusId && appState.buses.length > 0) {
+              appState.activeBusId = appState.buses[0].id;
+            }
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Gagal memuat LocalStorage:', e);
+      }
+      appState = getInitialSeedData();
+      saveState();
+    }
+
+    // Simpan Data ke LocalStorage
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('Gagal menyimpan data ke browser.', 'error');
+      }
+    }
+
+    // Notifikasi Toast (Pengganti alert())
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bgColors = {
+        success: 'bg-emerald-800 border-emerald-600 text-white',
+        warning: 'bg-amber-600 border-amber-500 text-white',
+        error: 'bg-rose-700 border-rose-500 text-white',
+        info: 'bg-slate-800 border-slate-600 text-white'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 ${bgColors[type] || bgColors.info}`;
+      toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function escapeHTML(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getActiveBus() {
+      return appState.buses.find(b => b.id === appState.activeBusId) || null;
+    }
+
+    // =========================================================================
+    // RENDER UI UTAMA
+    // =========================================================================
+    function renderAll() {
+      renderStats();
+      renderBusList();
+      renderActiveBusSeatMap();
+      renderWaitingList();
+    }
+
+    // 1. Render Statistik Real-time
+    function renderStats() {
+      let totalBuses = appState.buses.length;
+      let totalCapacity = 0;
+      let totalOccupied = 0;
+
+      appState.buses.forEach(bus => {
+        totalCapacity += Number(bus.capacity);
+        const occupiedInBus = Object.keys(bus.seats || {}).filter(k => Number(k) <= bus.capacity).length;
+        totalOccupied += occupiedInBus;
+      });
+
+      document.getElementById('stat-total-buses').textContent = totalBuses;
+      document.getElementById('stat-total-capacity').textContent = totalCapacity;
+      document.getElementById('stat-total-occupied').textContent = totalOccupied;
+      document.getElementById('stat-total-empty').textContent = Math.max(0, totalCapacity - totalOccupied);
+    }
+
+    // 2. Render Daftar Armada Bus (Sidebar Kiri)
+    function renderBusList() {
+      const container = document.getElementById('bus-list-container');
+      if (appState.buses.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 px-3 border-2 border-dashed border-slate-200 rounded-xl">
+            <p class="text-xs text-slate-500 mb-2">Belum ada armada bus.</p>
+            <button onclick="openBusModal()" class="text-xs font-semibold text-emerald-600 hover:underline">+ Tambah Bus Pertama</button>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = appState.buses.map(bus => {
+        const isActive = bus.id === appState.activeBusId;
+        const occupied = Object.keys(bus.seats || {}).filter(k => Number(k) <= bus.capacity).length;
+        const pct = Math.round((occupied / bus.capacity) * 100);
+
+        return `
+          <div onclick="selectBus('${bus.id}')"
+            class="cursor-pointer p-3 rounded-xl border transition ${isActive ? 'bg-emerald-50/80 border-emerald-500 ring-1 ring-emerald-500' : 'bg-white border-slate-200 hover:border-emerald-300'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-xs sm:text-sm ${isActive ? 'text-emerald-900' : 'text-slate-800'}">${escapeHTML(bus.name)}</h3>
+                <p class="text-[11px] text-slate-500 mt-0.5">${escapeHTML(bus.plate || 'Plat belum diisi')}</p>
+              </div>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full ${bus.capacity == 50 ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}">
+                ${bus.capacity} Kursi
+              </span>
+            </div>
+
+            <div class="mt-2.5">
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-600 font-medium">Terisi: <strong>${occupied}</strong> / ${bus.capacity}</span>
+                <span class="text-slate-500">${pct}%</span>
+              </div>
+              <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                <div class="bg-emerald-600 h-1.5 rounded-full transition-all" style="width: ${pct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectBus(busId) {
+      appState.activeBusId = busId;
+      saveState();
+      renderAll();
+    }
+
+    // 3. Render Denah Kursi Visual Interaktif (50 Kursi & 35 Kursi)
+    function renderActiveBusSeatMap() {
+      const bus = getActiveBus();
+      const headerEl = document.getElementById('bus-header-info');
+      const mapEl = document.getElementById('seat-map-container');
+
+      if (!bus) {
+        headerEl.innerHTML = `<p class="text-sm text-slate-500 text-center py-4">Silakan tambah atau pilih armada bus di sebelah kiri.</p>`;
+        mapEl.innerHTML = '';
+        return;
+      }
+
+      const occupied = Object.keys(bus.seats || {}).filter(k => Number(k) <= bus.capacity).length;
+      const empty = bus.capacity - occupied;
+
+      headerEl.innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-lg font-extrabold text-slate-800">${escapeHTML(bus.name)}</h2>
+              <span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800">
+                Kapasitas ${bus.capacity} Kursi
+              </span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1 space-y-0.5">
+              <p><strong>Koordinator / TL:</strong> ${escapeHTML(bus.coordinator || '-')}</p>
+              <p><strong>Plat / PO:</strong> ${escapeHTML(bus.plate || '-')} &bull; <strong>Terisi:</strong> ${occupied} | <strong>Kosong:</strong> ${empty}</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="openBusModal('${bus.id}')" title="Edit Info Bus"
+              class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition">
+              Edit Bus
+            </button>
+            <button onclick="exportBusCSV('${bus.id}')" title="Unduh Data CSV / Excel"
+              class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold rounded-lg transition">
+              Ekspor CSV
+            </button>
+            <button onclick="printBusManifest('${bus.id}')" title="Cetak Manifest Penumpang"
+              class="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
+              Cetak Manifest
+            </button>
+            <button onclick="confirmDeleteBus('${bus.id}')" title="Hapus Armada Bus"
+              class="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-semibold rounded-lg transition">
+              Hapus
+            </button>
+          </div>
+        </div>
+      `;
+
+      // Susun Baris Kursi Sesuai Konfigurasi (50 Kursi vs 35 Kursi)
+      let htmlRows = '';
+
+      if (Number(bus.capacity) === 50) {
+        // KONFIGURASI 50 KURSI:
+        // Baris 1-10: 2 kiri - lorong - 2 kanan (40 kursi: 1 s/d 40)
+        // Baris 11 (Sisi Kiri Pintu Belakang): 2 kiri - lorong - Pintu Belakang (2 kursi: 41-42)
+        // Baris 12 (Sisi Kiri): 2 kiri - lorong - Kosong/Toilet/Tangga (3 kursi? Mari presisikan agar total pas 50!)
+        // Mari hitung presisi standar Big Bus Pariwisata 50 Seat (2-2 + 5 belakang):
+        // 11 baris penuh (2 kiri + 2 kanan) = 44 kursi (No 1 - 44)
+        // Baris 12 (sebelah pintu belakang): 1 kursi atau 2 kursi? Jika 5 kursi belakang (No 46-50), maka sebelum baris belakang ada 45 kursi!
+        // Standard Pariwisata 50 Seat:
+        // - Kiri: 11 baris x 2 kursi = 22 kursi (No 1,2 | 5,6 | 9,10 | 13,14 | 17,18 | 21,22 | 25,26 | 29,30 | 33,34 | 37,38 | 41,42)
+        // - Kanan: 11 baris x 2 kursi = 22 kursi (No 3,4 | 7,8 | 11,12 | 15,16 | 19,20 | 23,24 | 27,28 | 31,32 | 35,36 | 39,40 | 43,44) -> plus 1 kursi di samping pintu belakang atau 1 baris kiri tambahan (No 45) -> Total 45 + 5 kursi belakang (46, 47, 48, 49, 50) = 50 Kursi!
+        let seatCounter = 1;
+        // 11 Baris Standar 2-2 (Kursi 1 - 44)
+        for (let r = 1; r <= 11; r++) {
+          const s1 = seatCounter++;
+          const s2 = seatCounter++;
+          const s3 = seatCounter++;
+          const s4 = seatCounter++;
+          htmlRows += `
+            <div class="grid grid-cols-11 gap-1.5 items-center">
+              <div class="col-span-2">${renderSeatButton(bus, s1)}</div>
+              <div class="col-span-2">${renderSeatButton(bus, s2)}</div>
+              <div class="col-span-3 text-center text-[10px] text-slate-300 font-mono select-none">B${r}</div>
+              <div class="col-span-2">${renderSeatButton(bus, s3)}</div>
+              <div class="col-span-2">${renderSeatButton(bus, s4)}</div>
+            </div>
+          `;
+        }
+        // Baris ke-12: Area Pintu Belakang di Kiri + 1 Kursi Kanan (Kursi 45) agar total sebelum baris belakang = 45
+        const s45 = seatCounter++; // 45
+        htmlRows += `
+          <div class="grid grid-cols-11 gap-1.5 items-center">
+            <div class="col-span-4 bg-amber-100/80 border border-amber-300 text-amber-800 rounded-lg py-2 px-1 text-center text-[10px] font-semibold">
+              🚪 Pintu Belakang
+            </div>
+            <div class="col-span-3 text-center text-[10px] text-slate-300 font-mono select-none">B12</div>
+            <div class="col-span-2"></div>
+            <div class="col-span-2">${renderSeatButton(bus, s45)}</div>
+          </div>
+        `;
+        // Baris Paling Belakang: 5 Kursi Berjajar (Kursi 46, 47, 48, 49, 50)
+        htmlRows += `
+          <div class="pt-1 border-t border-slate-200 mt-1">
+            <div class="grid grid-cols-5 gap-1.5">
+              ${renderSeatButton(bus, 46)}
+              ${renderSeatButton(bus, 47)}
+              ${renderSeatButton(bus, 48)}
+              ${renderSeatButton(bus, 49)}
+              ${renderSeatButton(bus, 50)}
+            </div>
+          </div>
+        `;
+      } else {
+        // KONFIGURASI 35 KURSI (Medium Bus: Layout 2-2 + 3 Kursi Belakang):
+        // 8 Baris Standar 2-2 = 32 kursi (No 1 - 32)
+        // Baris Paling Belakang: 3 Kursi (No 33, 34, 35) -> Total = 35 Kursi!
+        let seatCounter = 1;
+        for (let r = 1; r <= 8; r++) {
+          const s1 = seatCounter++;
+          const s2 = seatCounter++;
+          const s3 = seatCounter++;
+          const s4 = seatCounter++;
+          htmlRows += `
+            <div class="grid grid-cols-11 gap-1.5 items-center">
+              <div class="col-span-2">${renderSeatButton(bus, s1)}</div>
+              <div class="col-span-2">${renderSeatButton(bus, s2)}</div>
+              <div class="col-span-3 text-center text-[10px] text-slate-300 font-mono select-none">B${r}</div>
+              <div class="col-span-2">${renderSeatButton(bus, s3)}</div>
+              <div class="col-span-2">${renderSeatButton(bus, s4)}</div>
+            </div>
+          `;
+        }
+        // Baris Belakang 35 Seat: Pintu Darurat / Bagasi + 3 Kursi Belakang (33, 34, 35)
+        htmlRows += `
+          <div class="pt-1 border-t border-slate-200 mt-1">
+            <div class="grid grid-cols-11 gap-1.5 items-center">
+              <div class="col-span-4 bg-slate-200/70 border border-slate-300 text-slate-500 rounded-lg py-2 px-1 text-center text-[10px] font-medium">
+                Pintu Belakang
+              </div>
+              <div class="col-span-1"></div>
+              <div class="col-span-2">${renderSeatButton(bus, 33)}</div>
+              <div class="col-span-2">${renderSeatButton(bus, 34)}</div>
+              <div class="col-span-2">${renderSeatButton(bus, 35)}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      mapEl.innerHTML = htmlRows;
+    }
+
+    // Render Tombol Kursi Individual
+    function renderSeatButton(bus, seatNum) {
+      const pax = bus.seats ? bus.seats[seatNum] : null;
+      const isSwapSource = swapSource && swapSource.busId === bus.id && swapSource.seatNum === seatNum;
+
+      if (!pax) {
+        // Kursi Kosong
+        const highlightAssign = assigningWlId ? 'ring-2 ring-amber-400 bg-amber-50 border-amber-400 animate-pulse' : 'bg-white hover:bg-emerald-50 border-dashed border-slate-300 hover:border-emerald-500';
+        return `
+          <button type="button" onclick="handleSeatClick(${seatNum})"
+            class="w-full h-14 rounded-lg border-2 ${highlightAssign} p-1 flex flex-col items-center justify-center transition group">
+            <span class="text-xs font-bold text-slate-500 group-hover:text-emerald-700">${seatNum}</span>
+            <span class="text-[9px] text-slate-400 group-hover:text-emerald-600">Kosong</span>
+          </button>
+        `;
+      }
+
+      // Kursi Terisi (Warna berdasarkan status)
+      const statusStyles = {
+        lunas: 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white',
+        dp: 'bg-amber-500 hover:bg-amber-600 border-amber-600 text-white',
+        panitia: 'bg-blue-600 hover:bg-blue-700 border-blue-700 text-white'
+      };
+      const styleClass = statusStyles[pax.status] || statusStyles.lunas;
+      const swapRing = isSwapSource ? 'ring-4 ring-indigo-500 scale-105' : '';
+
+      return `
+        <button type="button" onclick="handleSeatClick(${seatNum})" title="${escapeHTML(pax.name)} (${escapeHTML(pax.group || '-')})"
+          class="w-full h-14 rounded-lg border ${styleClass} ${swapRing} p-1 flex flex-col justify-between text-left shadow-xs transition overflow-hidden">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-[10px] font-extrabold bg-black/20 px-1 rounded">${seatNum}</span>
+            ${pax.notes ? '<span class="text-[9px]" title="Ada catatan khusus">📝</span>' : ''}
+          </div>
+          <div class="w-full leading-tight">
+            <p class="text-[10px] font-bold truncate">${escapeHTML(pax.name)}</p>
+            <p class="text-[8px] opacity-85 truncate">${escapeHTML(pax.group || '')}</p>
+          </div>
+        </button>
+      `;
+    }
+
+    // =========================================================================
+    // INTERAKSI KLIK KURSI (ISI, EDIT, TUKAR KURSI, ASSIGN WAITING LIST)
+    // =========================================================================
+    function handleSeatClick(seatNum) {
+      const bus = getActiveBus();
+      if (!bus) return;
+
+      // 1. Jika sedang dalam mode menempatkan peserta dari Waiting List
+      if (assigningWlId) {
+        if (bus.seats && bus.seats[seatNum]) {
+          showToast(`Kursi #${seatNum} sudah terisi. Pilih kursi yang kosong.`, 'warning');
+          return;
+        }
+        const wlIndex = appState.waitingList.findIndex(w => w.id === assigningWlId);
+        if (wlIndex !== -1) {
+          const person = appState.waitingList[wlIndex];
+          if (!bus.seats) bus.seats = {};
+          bus.seats[seatNum] = {
+            name: person.name,
+            group: person.group,
+            phone: person.phone,
+            status: person.status,
+            notes: person.notes
+          };
+          appState.waitingList.splice(wlIndex, 1);
+          cancelAssignWaitingList();
+          saveState();
+          renderAll();
+          showToast(`${person.name} ditempatkan di Kursi #${seatNum}.`, 'success');
+        }
+        return;
+      }
+
+      // 2. Jika sedang dalam mode Pindah / Tukar Kursi
+      if (swapSource) {
+        if (swapSource.busId === bus.id && swapSource.seatNum === seatNum) {
+          cancelSwapMode();
+          return;
+        }
+        const sourceBus = appState.buses.find(b => b.id === swapSource.busId);
+        if (!sourceBus || !sourceBus.seats[swapSource.seatNum]) {
+          cancelSwapMode();
+          return;
+        }
+
+        const sourcePax = sourceBus.seats[swapSource.seatNum];
+        const targetPax = bus.seats ? bus.seats[seatNum] : null;
+
+        if (!bus.seats) bus.seats = {};
+
+        if (targetPax) {
+          // Tukar posisi dua peserta
+          bus.seats[seatNum] = sourcePax;
+          sourceBus.seats[swapSource.seatNum] = targetPax;
+          showToast(`Berhasil menukar kursi ${sourcePax.name} (#${swapSource.seatNum}) dengan ${targetPax.name} (#${seatNum}).`, 'success');
+        } else {
+          // Pindah ke kursi kosong
+          bus.seats[seatNum] = sourcePax;
+          delete sourceBus.seats[swapSource.seatNum];
+          showToast(`${sourcePax.name} dipindahkan ke ${bus.name} Kursi #${seatNum}.`, 'success');
+        }
+
+        cancelSwapMode();
+        saveState();
+        renderAll();
+        return;
+      }
+
+      // 3. Normal: Buka Modal Isi / Edit Kursi
+      openSeatModal(seatNum);
+    }
+
+    function openSeatModal(seatNum) {
+      const bus = getActiveBus();
+      if (!bus) return;
+      const pax = bus.seats ? bus.seats[seatNum] : null;
+
+      document.getElementById('seat-num-input').value = seatNum;
+      document.getElementById('modal-seat-number').textContent = seatNum;
+      document.getElementById('modal-seat-bus-name').textContent = `${bus.name} (${bus.capacity} Kursi)`;
+
+      const actionsDiv = document.getElementById('seat-existing-actions');
+
+      if (pax) {
+        document.getElementById('pax-name').value = pax.name || '';
+        document.getElementById('pax-group').value = pax.group || '';
+        document.getElementById('pax-phone').value = pax.phone || '';
+        document.getElementById('pax-status').value = pax.status || 'lunas';
+        document.getElementById('pax-notes').value = pax.notes || '';
+        actionsDiv.classList.remove('hidden');
+      } else {
+        document.getElementById('form-seat').reset();
+        document.getElementById('seat-num-input').value = seatNum;
+        document.getElementById('pax-status').value = 'lunas';
+        actionsDiv.classList.add('hidden');
+      }
+
+      document.getElementById('modal-seat').classList.remove('hidden');
+      setTimeout(() => document.getElementById('pax-name').focus(), 50);
+    }
+
+    function closeSeatModal() {
+      document.getElementById('modal-seat').classList.add('hidden');
+    }
+
+    function saveSeatPassenger(e) {
+      e.preventDefault();
+      const bus = getActiveBus();
+      if (!bus) return;
+
+      const seatNum = Number(document.getElementById('seat-num-input').value);
+      const name = document.getElementById('pax-name').value.trim();
+      if (!name) return;
+
+      if (!bus.seats) bus.seats = {};
+      bus.seats[seatNum] = {
+        name,
+        group: document.getElementById('pax-group').value.trim(),
+        phone: document.getElementById('pax-phone').value.trim(),
+        status: document.getElementById('pax-status').value,
+        notes: document.getElementById('pax-notes').value.trim()
+      };
+
+      saveState();
+      closeSeatModal();
+      renderAll();
+      showToast(`Kursi #${seatNum} (${name}) berhasil disimpan.`, 'success');
+    }
+
+    function clearSeatPassenger() {
+      const bus = getActiveBus();
+      const seatNum = Number(document.getElementById('seat-num-input').value);
+      if (bus && bus.seats && bus.seats[seatNum]) {
+        const name = bus.seats[seatNum].name;
+        delete bus.seats[seatNum];
+        saveState();
+        closeSeatModal();
+        renderAll();
+        showToast(`Kursi #${seatNum} (${name}) dikosongkan.`, 'info');
+      }
+    }
+
+    function moveSeatToWaitingList() {
+      const bus = getActiveBus();
+      const seatNum = Number(document.getElementById('seat-num-input').value);
+      if (bus && bus.seats && bus.seats[seatNum]) {
+        const pax = bus.seats[seatNum];
+        appState.waitingList.push({
+          id: 'wl-' + Date.now(),
+          name: pax.name,
+          group: pax.group,
+          phone: pax.phone,
+          status: pax.status,
+          notes: pax.notes
+        });
+        delete bus.seats[seatNum];
+        saveState();
+        closeSeatModal();
+        renderAll();
+        showToast(`${pax.name} dipindahkan ke Waiting List.`, 'info');
+      }
+    }
+
+    // Mode Tukar / Pindah Kursi
+    function startSwapFromModal() {
+      const bus = getActiveBus();
+      const seatNum = Number(document.getElementById('seat-num-input').value);
+      if (!bus || !bus.seats || !bus.seats[seatNum]) return;
+
+      cancelAssignWaitingList();
+      swapSource = { busId: bus.id, seatNum };
+      document.getElementById('swap-source-name').textContent = bus.seats[seatNum].name;
+      document.getElementById('swap-source-seat').textContent = seatNum;
+      document.getElementById('swap-mode-banner').classList.remove('hidden');
+
+      closeSeatModal();
+      renderActiveBusSeatMap();
+    }
+
+    function cancelSwapMode() {
+      swapSource = null;
+      document.getElementById('swap-mode-banner').classList.add('hidden');
+      renderActiveBusSeatMap();
+    }
+
+    // =========================================================================
+    // MANAJEMEN ARMADA BUS (TAMBAH, EDIT, HAPUS)
+    // =========================================================================
+    function openBusModal(editBusId = null) {
+      const titleEl = document.getElementById('modal-bus-title');
+      const form = document.getElementById('form-bus');
+      form.reset();
+
+      if (editBusId) {
+        const bus = appState.buses.find(b => b.id === editBusId);
+        if (!bus) return;
+        titleEl.textContent = 'Edit Informasi Armada Bus';
+        document.getElementById('bus-id').value = bus.id;
+        document.getElementById('bus-name').value = bus.name;
+        document.getElementById('bus-capacity').value = bus.capacity;
+        document.getElementById('bus-coordinator').value = bus.coordinator || '';
+        document.getElementById('bus-plate').value = bus.plate || '';
+      } else {
+        titleEl.textContent = 'Tambah Armada Bus Baru';
+        document.getElementById('bus-id').value = '';
+        document.getElementById('bus-capacity').value = '50';
+      }
+
+      document.getElementById('modal-bus').classList.remove('hidden');
+    }
+
+    function closeBusModal() {
+      document.getElementById('modal-bus').classList.add('hidden');
+    }
+
+    function saveBus(e) {
+      e.preventDefault();
+      const id = document.getElementById('bus-id').value;
+      const name = document.getElementById('bus-name').value.trim();
+      const capacity = Number(document.getElementById('bus-capacity').value);
+      const coordinator = document.getElementById('bus-coordinator').value.trim();
+      const plate = document.getElementById('bus-plate').value.trim();
+
+      if (id) {
+        const bus = appState.buses.find(b => b.id === id);
+        if (bus) {
+          // Jika kapasitas dikecilkan dari 50 ke 35, pindahkan penumpang kursi 36-50 ke waiting list
+          if (bus.capacity > capacity && bus.seats) {
+            let movedCount = 0;
+            Object.keys(bus.seats).forEach(sNum => {
+              if (Number(sNum) > capacity) {
+                const pax = bus.seats[sNum];
+                appState.waitingList.push({
+                  id: 'wl-' + Date.now() + '-' + sNum,
+                  ...pax
+                });
+                delete bus.seats[sNum];
+                movedCount++;
+              }
+            });
+            if (movedCount > 0) {
+              showToast(`${movedCount} peserta di kursi >${capacity} dipindahkan ke Waiting List.`, 'warning');
+            }
+          }
+          bus.name = name;
+          bus.capacity = capacity;
+          bus.coordinator = coordinator;
+          bus.plate = plate;
+          showToast('Data armada bus diperbarui.', 'success');
+        }
+      } else {
+        const newBus = {
+          id: 'bus-' + Date.now(),
+          name,
+          capacity,
+          coordinator,
+          plate,
+          seats: {}
+        };
+        appState.buses.push(newBus);
+        appState.activeBusId = newBus.id;
+        showToast(`Armada "${name}" (${capacity} kursi) berhasil ditambahkan.`, 'success');
+      }
+
+      saveState();
+      closeBusModal();
+      renderAll();
+    }
+
+    function confirmDeleteBus(busId) {
+      const bus = appState.buses.find(b => b.id === busId);
+      if (!bus) return;
+      busToDeleteId = busId;
+      const paxCount = Object.keys(bus.seats || {}).length;
+      document.getElementById('confirm-delete-text').textContent =
+        `Anda akan menghapus "${bus.name}" yang saat ini memiliki ${paxCount} penumpang terdaftar. Pilih tindakan yang diinginkan:`;
+      document.getElementById('modal-confirm-delete').classList.remove('hidden');
+    }
+
+    function closeConfirmDeleteModal() {
+      busToDeleteId = null;
+      document.getElementById('modal-confirm-delete').classList.add('hidden');
+    }
+
+    function executeDeleteBus(movePaxToWaitingList) {
+      if (!busToDeleteId) return;
+      const idx = appState.buses.findIndex(b => b.id === busToDeleteId);
+      if (idx !== -1) {
+        const bus = appState.buses[idx];
+        if (movePaxToWaitingList && bus.seats) {
+          Object.values(bus.seats).forEach((pax, i) => {
+            appState.waitingList.push({
+              id: 'wl-' + Date.now() + '-' + i,
+              ...pax
+            });
+          });
+        }
+        appState.buses.splice(idx, 1);
+        if (appState.activeBusId === busToDeleteId) {
+          appState.activeBusId = appState.buses.length > 0 ? appState.buses[0].id : null;
+        }
+        saveState();
+        renderAll();
+        showToast(`Armada "${bus.name}" telah dihapus.`, 'info');
+      }
+      closeConfirmDeleteModal();
+    }
+
+    // =========================================================================
+    // WAITING LIST (DAFTAR TUNGGU & AUTO-ASSIGN)
+    // =========================================================================
+    function renderWaitingList() {
+      const container = document.getElementById('waiting-list-container');
+      document.getElementById('wl-count').textContent = appState.waitingList.length;
+
+      if (appState.waitingList.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 px-3 border-2 border-dashed border-slate-200 rounded-xl my-auto">
+            <p class="text-xs text-slate-400">Tidak ada peserta di daftar tunggu.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = appState.waitingList.map(item => {
+        const isSelected = assigningWlId === item.id;
+        return `
+          <div class="p-2.5 rounded-xl border transition ${isSelected ? 'bg-amber-50 border-amber-500 ring-1 ring-amber-500' : 'bg-slate-50 border-slate-200 hover:border-amber-300'}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 truncate">${escapeHTML(item.name)}</p>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHTML(item.group || 'Tanpa kelompok')}</p>
+              </div>
+              <button onclick="deleteWaitingListItem('${item.id}')" title="Hapus dari daftar"
+                class="text-slate-400 hover:text-rose-600 text-sm leading-none px-1">&times;</button>
+            </div>
+            <div class="mt-2 flex items-center justify-between gap-1.5">
+              <button onclick="startAssignWaitingList('${item.id}')"
+                class="flex-1 py-1 px-2 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold rounded-lg transition">
+                ${isSelected ? 'Pilih Kursi di Denah...' : 'Pilih Kursi'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function startAssignWaitingList(wlId) {
+      const bus = getActiveBus();
+      if (!bus) {
+        showToast('Tambahkan armada bus terlebih dahulu.', 'warning');
+        return;
+      }
+      cancelSwapMode();
+      const item = appState.waitingList.find(w => w.id === wlId);
+      if (!item) return;
+
+      assigningWlId = wlId;
+      document.getElementById('assign-wl-name').textContent = item.name;
+      document.getElementById('assign-wl-banner').classList.remove('hidden');
+      renderWaitingList();
+      renderActiveBusSeatMap();
+    }
+
+    function cancelAssignWaitingList() {
+      assigningWlId = null;
+      document.getElementById('assign-wl-banner').classList.add('hidden');
+      renderWaitingList();
+      renderActiveBusSeatMap();
+    }
+
+    function deleteWaitingListItem(wlId) {
+      appState.waitingList = appState.waitingList.filter(w => w.id !== wlId);
+      if (assigningWlId === wlId) cancelAssignWaitingList();
+      saveState();
+      renderWaitingList();
+      showToast('Peserta dihapus dari Waiting List.', 'info');
+    }
+
+    // Isi Kursi Kosong Otomatis pada Bus Aktif
+    function autoAssignWaitingList() {
+      const bus = getActiveBus();
+      if (!bus) {
+        showToast('Pilih armada bus terlebih dahulu.', 'warning');
+        return;
+      }
+      if (appState.waitingList.length === 0) {
+        showToast('Waiting list saat ini kosong.', 'info');
+        return;
+      }
+
+      if (!bus.seats) bus.seats = {};
+      let assignedCount = 0;
+
+      for (let s = 1; s <= bus.capacity; s++) {
+        if (!bus.seats[s] && appState.waitingList.length > 0) {
+          const nextPerson = appState.waitingList.shift();
+          bus.seats[s] = {
+            name: nextPerson.name,
+            group: nextPerson.group,
+            phone: nextPerson.phone,
+            status: nextPerson.status,
+            notes: nextPerson.notes
+          };
+          assignedCount++;
+        }
+      }
+
+      if (assignedCount > 0) {
+        cancelAssignWaitingList();
+        saveState();
+        renderAll();
+        showToast(`${assignedCount} peserta otomatis ditempatkan ke kursi kosong di ${bus.name}.`, 'success');
+      } else {
+        showToast(`Semua kursi di ${bus.name} sudah penuh!`, 'warning');
+      }
+    }
+
+    // Modal Tambah Waiting List
+    function openWaitingListModal() {
+      document.getElementById('form-wl-single').reset();
+      document.getElementById('form-wl-bulk').reset();
+      switchWlTab('single');
+      document.getElementById('modal-waiting-list').classList.remove('hidden');
+    }
+
+    function closeWaitingListModal() {
+      document.getElementById('modal-waiting-list').classList.add('hidden');
+    }
+
+    function switchWlTab(mode) {
+      const btnSingle = document.getElementById('tab-wl-single');
+      const btnBulk = document.getElementById('tab-wl-bulk');
+      const formSingle = document.getElementById('form-wl-single');
+      const formBulk = document.getElementById('form-wl-bulk');
+
+      if (mode === 'single') {
+        btnSingle.className = 'flex-1 py-2.5 border-b-2 border-amber-600 text-amber-700 bg-white';
+        btnBulk.className = 'flex-1 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+        formSingle.classList.remove('hidden');
+        formBulk.classList.add('hidden');
+      } else {
+        btnBulk.className = 'flex-1 py-2.5 border-b-2 border-amber-600 text-amber-700 bg-white';
+        btnSingle.className = 'flex-1 py-2.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700';
+        formBulk.classList.remove('hidden');
+        formSingle.classList.add('hidden');
+      }
+    }
+
+    function saveSingleWaitingList(e) {
+      e.preventDefault();
+      const name = document.getElementById('wl-single-name').value.trim();
+      if (!name) return;
+
+      appState.waitingList.push({
+        id: 'wl-' + Date.now(),
+        name,
+        group: document.getElementById('wl-single-group').value.trim(),
+        phone: document.getElementById('wl-single-phone').value.trim(),
+        status: document.getElementById('wl-single-status').value,
+        notes: document.getElementById('wl-single-notes').value.trim()
+      });
+
+      saveState();
+      closeWaitingListModal();
+      renderWaitingList();
+      showToast(`${name} ditambahkan ke Waiting List.`, 'success');
+    }
+
+    function saveBulkWaitingList(e) {
+      e.preventDefault();
+      const rawText = document.getElementById('wl-bulk-text').value;
+      const defaultStatus = document.getElementById('wl-bulk-status').value;
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      if (lines.length === 0) return;
+
+      lines.forEach((line, idx) => {
+        const parts = line.split(',').map(p => p.trim());
+        appState.waitingList.push({
+          id: 'wl-' + Date.now() + '-' + idx,
+          name: parts[0] || `Peserta ${idx + 1}`,
+          group: parts[1] || '',
+          phone: parts[2] || '',
+          status: defaultStatus,
+          notes: parts[3] || ''
+        });
+      });
+
+      saveState();
+      closeWaitingListModal();
+      renderWaitingList();
+      showToast(`${lines.length} peserta berhasil ditambahkan ke Waiting List.`, 'success');
+    }
+
+    // =========================================================================
+    // PENCARIAN LINTAS ARMADA BUS
+    // =========================================================================
+    document.getElementById('global-search').addEventListener('input', function (e) {
+      const q = e.target.value.trim().toLowerCase();
+      const panel = document.getElementById('search-results-panel');
+      const listEl = document.getElementById('search-results-list');
+      const countEl = document.getElementById('search-count');
+
+      if (!q) {
+        panel.classList.add('hidden');
+        return;
+      }
+
+      const results = [];
+
+      // Cari di dalam semua bus
+      appState.buses.forEach(bus => {
+        if (!bus.seats) return;
+        Object.entries(bus.seats).forEach(([seatNum, pax]) => {
+          const match =
+            (pax.name && pax.name.toLowerCase().includes(q)) ||
+            (pax.group && pax.group.toLowerCase().includes(q)) ||
+            (pax.phone && pax.phone.toLowerCase().includes(q));
+          if (match) {
+            results.push({
+              type: 'bus',
+              busId: bus.id,
+              busName: bus.name,
+              seatNum: Number(seatNum),
+              pax
+            });
+          }
+        });
+      });
+
+      // Cari di waiting list
+      appState.waitingList.forEach(wl => {
+        const match =
+          (wl.name && wl.name.toLowerCase().includes(q)) ||
+          (wl.group && wl.group.toLowerCase().includes(q)) ||
+          (wl.phone && wl.phone.toLowerCase().includes(q));
+        if (match) {
+          results.push({
+            type: 'wl',
+            pax: wl
+          });
+        }
+      });
+
+      countEl.textContent = results.length;
+      panel.classList.remove('hidden');
+
+      if (results.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-500 col-span-full py-2">Tidak ada peserta dengan kata kunci "${escapeHTML(q)}".</p>`;
+        return;
+      }
+
+      listEl.innerHTML = results.map(res => {
+        if (res.type === 'bus') {
+          return `
+            <div onclick="jumpToSeat('${res.busId}', ${res.seatNum})"
+              class="cursor-pointer p-2.5 rounded-lg border border-slate-200 hover:border-emerald-500 bg-slate-50 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 truncate">${escapeHTML(res.pax.name)}</p>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHTML(res.pax.group || '-')}</p>
+              </div>
+              <span class="shrink-0 px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                ${escapeHTML(res.busName)} &bull; #${res.seatNum}
+              </span>
+            </div>
+          `;
+        } else {
+          return `
+            <div class="p-2.5 rounded-lg border border-amber-200 bg-amber-50/60 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800 truncate">${escapeHTML(res.pax.name)}</p>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHTML(res.pax.group || '-')}</p>
+              </div>
+              <span class="shrink-0 px-2 py-1 rounded bg-amber-200 text-amber-900 text-[10px] font-bold">
+                Waiting List
+              </span>
+            </div>
+          `;
+        }
+      }).join('');
+    });
+
+    function jumpToSeat(busId, seatNum) {
+      selectBus(busId);
+      openSeatModal(seatNum);
+    }
+
+    function clearSearch() {
+      document.getElementById('global-search').value = '';
+      document.getElementById('search-results-panel').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // EKSPOR CSV, CETAK MANIFEST, DAN BACKUP JSON
+    // =========================================================================
+    function exportBusCSV(busId) {
+      const bus = appState.buses.find(b => b.id === busId);
+      if (!bus) return;
+
+      const statusLabels = {
+        lunas: 'Lunas / Hadir',
+        dp: 'DP / Belum Lunas',
+        panitia: 'Panitia / VIP'
+      };
+
+      let csvRows = [
+        ['No Kursi', 'Nama Peserta', 'Asal / Ranting', 'No HP', 'Status', 'Catatan Khusus']
+      ];
+
+      for (let i = 1; i <= bus.capacity; i++) {
+        const pax = bus.seats ? bus.seats[i] : null;
+        if (pax) {
+          csvRows.push([
+            i,
+            `"${(pax.name || '').replace(/"/g, '""')}"`,
+            `"${(pax.group || '').replace(/"/g, '""')}"`,
+            `"${(pax.phone || '').replace(/"/g, '""')}"`,
+            `"${statusLabels[pax.status] || pax.status}"`,
+            `"${(pax.notes || '').replace(/"/g, '""')}"`
+          ]);
+        } else {
+          csvRows.push([i, 'KOSONG', '-', '-', '-', '-']);
+        }
+      }
+
+      const csvContent = '\uFEFF' + csvRows.map(e => e.join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Manifest_${bus.name.replace(/[^a-z0-9]/gi, '_')}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('File CSV Manifest berhasil diunduh.', 'success');
+    }
+
+    function printBusManifest(busId) {
+      const bus = appState.buses.find(b => b.id === busId);
+      if (!bus) return;
+
+      const statusLabels = {
+        lunas: 'Lunas',
+        dp: 'DP / Belum Lunas',
+        panitia: 'Panitia / VIP'
+      };
+
+      let occupiedCount = 0;
+      let tableRows = '';
+
+      for (let i = 1; i <= bus.capacity; i++) {
+        const pax = bus.seats ? bus.seats[i] : null;
+        if (pax) occupiedCount++;
+        tableRows += `
+          <tr style="border-bottom: 1px solid #cbd5e1;">
+            <td style="padding: 6px 8px; text-align: center; font-weight: bold;">${i}</td>
+            <td style="padding: 6px 8px; font-weight: ${pax ? '600' : 'normal'}; color: ${pax ? '#0f172a' : '#94a3b8'};">
+              ${pax ? escapeHTML(pax.name) : '— Kursi Kosong —'}
+            </td>
+            <td style="padding: 6px 8px;">${pax ? escapeHTML(pax.group || '-') : '-'}</td>
+            <td style="padding: 6px 8px;">${pax ? escapeHTML(pax.phone || '-') : '-'}</td>
+            <td style="padding: 6px 8px;">${pax ? (statusLabels[pax.status] || '-') : '-'}</td>
+            <td style="padding: 6px 8px; font-size: 11px;">${pax ? escapeHTML(pax.notes || '') : ''}</td>
+            <td style="padding: 6px 8px; text-align: center;">[ &nbsp; ]</td>
+          </tr>
+        `;
+      }
+
+      const printArea = document.getElementById('print-area');
+      printArea.innerHTML = `
+        <div style="font-family: Arial, sans-serif; color: #000; padding: 20px;">
+          <div style="border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: flex-end;">
+            <div>
+              <h1 style="font-size: 20px; font-weight: bold; margin: 0;">MANIFEST PENUMPANG ROMBONGAN BUS</h1>
+              <h2 style="font-size: 16px; margin: 4px 0 0 0;">${escapeHTML(bus.name)} (${bus.capacity} Kursi)</h2>
+            </div>
+            <div style="text-align: right; font-size: 12px;">
+              <p style="margin: 2px 0;"><strong>Koordinator:</strong> ${escapeHTML(bus.coordinator || '-')}</p>
+              <p style="margin: 2px 0;"><strong>Plat / PO:</strong> ${escapeHTML(bus.plate || '-')}</p>
+              <p style="margin: 2px 0;"><strong>Terisi:</strong> ${occupiedCount} / ${bus.capacity} Kursi</p>
+            </div>
+          </div>
+
+          <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+            <thead>
+              <tr style="background-color: #f1f5f9; border-top: 1px solid #000; border-bottom: 2px solid #000;">
+                <th style="padding: 8px; width: 55px;">Kursi</th>
+                <th style="padding: 8px; text-align: left;">Nama Lengkap Peserta</th>
+                <th style="padding: 8px; text-align: left;">Asal / Ranting</th>
+                <th style="padding: 8px; text-align: left;">No. HP</th>
+                <th style="padding: 8px; text-align: left;">Status</th>
+                <th style="padding: 8px; text-align: left;">Catatan</th>
+                <th style="padding: 8px; width: 65px;">Cek Hadir</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRows}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      printArea.classList.remove('hidden');
+      window.print();
+      setTimeout(() => {
+        printArea.classList.add('hidden');
+      }, 500);
+    }
+
+    function exportBackupJSON() {
+      const dataStr = JSON.stringify(appState, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `Backup_Rombongan_Bus_${dateStr}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON berhasil diunduh.', 'success');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.buses)) {
+            appState = {
+              buses: parsed.buses,
+              activeBusId: parsed.activeBusId || (parsed.buses[0] ? parsed.buses[0].id : null),
+              waitingList: Array.isArray(parsed.waitingList) ? parsed.waitingList : []
+            };
+            saveState();
+            renderAll();
+            showToast('Data rombongan bus berhasil dipulihkan dari file JSON.', 'success');
+          } else {
+            showToast('Format file JSON tidak valid.', 'error');
+          }
+        } catch (err) {
+          showToast('Gagal membaca file JSON.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // Inisialisasi saat halaman dimuat
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
